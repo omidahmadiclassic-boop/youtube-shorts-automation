@@ -235,7 +235,7 @@ def main():
             continue
         intro = extract[:260].casefold()
         person_bio = re.search(r"\b(actor|actress|singer|rapper|model|politician|athlete|footballer|basketball player|television personality|socialite)\b", intro)
-        if person_bio and kind == "trending":
+        if person_bio:
             print(f"Skipping person/celebrity trend without broad educational angle: {topic}")
             continue
         if extract:
