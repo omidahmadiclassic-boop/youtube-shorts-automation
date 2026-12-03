@@ -3,9 +3,9 @@
 This repository contains two separate workflows. They use free research sources, Pixabay footage, Edge TTS, FFmpeg, and GitHub Actions. No paid LLM or paid video-rendering API is required.
 
 ## Daily Shorts
-- Runs daily at 13:23 UTC, plus manual dispatch.
-- Researches science, nature, space, animals, and technology; filters weather and general news.
-- Produces a vertical Short with scene-specific Pixabay searches, English Edge TTS narration, and small bottom subtitles.
+- Runs daily at 22:00 UTC, plus manual dispatch.
+- Looks for public YouTube videos with at least 1 million views and uses their topics as inspiration; also checks Google Trends and a broad evergreen list. Researches factual context before scripting.
+- Creates an original vertical Short with a new English narration, separately sourced Pixabay footage, and readable bottom subtitles. It does not copy source-video footage, audio, or transcripts.
 - Adds topic-specific title, description, tags, and hashtags; validates the MP4 before upload.
 - Uploads publicly using the configured YouTube OAuth secrets and records duplicate history.
 
@@ -40,4 +40,4 @@ Add them under repository **Settings → Secrets and variables → Actions**. Th
 - Public long-form auto-upload is intentionally not enabled until the first review outputs pass a human quality check.
 
 ## Cost
-The workflows use GitHub Actions, public Wikipedia endpoints, Pixabay API/free footage, Edge TTS, and FFmpeg. Free-tier limits, licensing terms, and service availability apply.
+The workflows use GitHub Actions, yt-dlp for public YouTube search metadata, public Wikipedia endpoints, Pixabay API/free footage, Edge TTS, and FFmpeg. External services may rate-limit or block automated requests; YouTube and Google Trends discovery are optional, with evergreen topics as fallback. Free-tier limits, licensing terms, and service availability apply.
