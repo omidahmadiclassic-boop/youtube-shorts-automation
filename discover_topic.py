@@ -82,64 +82,38 @@ def history():
         return {"used": []}
 
 def youtube_high_view_candidates():
-    """Find public YouTube videos with >=1M views; use titles only as inspiration."""
-    try:
-        import yt_dlp
-    except ImportError:
-        print("yt-dlp is not installed; skipping YouTube inspiration search.")
+    """Use official YouTube Data API; do not scrape YouTube pages."""
+    import os
+    api_key = os.environ.get("YOUTUBE_API_KEY", "").strip()
+    if not api_key:
+        print("YOUTUBE_API_KEY missing; skipping official YouTube discovery.")
         return []
-    queries = [
-        "ytsearch20:viral videos 2026",
-        "ytsearch20:most viewed interesting videos",
-        "ytsearch20:amazing facts history technology",
-    ]
+    queries = ["interesting facts science history technology nature", "amazing engineering discoveries animals space history", "why how things work surprising facts"]
     found = {}
-    options = {
-        "quiet": True, "no_warnings": True, "skip_download": True,
-        "extract_flat": False, "ignoreerrors": True, "socket_timeout": 20,
-        "playlistend": 20, "retries": 1, "extractor_retries": 1,
-    }
     for query in queries:
         try:
-            with yt_dlp.YoutubeDL(options) as ydl:
-                result = ydl.extract_info(query, download=False)
-            for entry in (result or {}).get("entries", []) or []:
-                if not entry:
-                    continue
-                title = (entry.get("title") or "").strip()
-                views = int(entry.get("view_count") or 0)
-                video_id = entry.get("id")
-                if not title or not video_id or views < 1_000_000 or BLOCK.search(title):
-                    continue
-                upload_date = entry.get("upload_date") or ""
-                # Prefer recent high-view videos; keep older evergreen hits as backup.
-                age_days = None
-                if re.fullmatch(r"\d{8}", upload_date):
+            data = request_json("https://www.googleapis.com/youtube/v3/search", params={"key": api_key, "part": "snippet", "type": "video", "q": query, "order": "viewCount", "maxResults": 25, "regionCode": "US", "relevanceLanguage": "en", "safeSearch": "strict", "videoDuration": "short"}, attempts=2)
+            ids = [x.get("id", {}).get("videoId") for x in data.get("items", []) if x.get("id", {}).get("videoId")]
+            if not ids: continue
+            stats = request_json("https://www.googleapis.com/youtube/v3/videos", params={"key": api_key, "part": "snippet,statistics", "id": ",".join(ids)}, attempts=2)
+            for video in stats.get("items", []):
+                title = (video.get("snippet", {}).get("title") or "").strip()
+                views = int(video.get("statistics", {}).get("viewCount") or 0)
+                vid = video.get("id")
+                if not title or not vid or views < 1000000 or BLOCK.search(title): continue
+                published = video.get("snippet", {}).get("publishedAt", "")
+                age = None
+                if published:
                     try:
-                        age_days = (time.time() - time.mktime(time.strptime(upload_date, "%Y%m%d"))) / 86400
-                    except ValueError:
-                        pass
-                found[video_id] = {
-                    "topic": title,
-                    "source": "YouTube high-view video inspiration",
-                    "traffic": views,
-                    "video_url": entry.get("webpage_url") or f"https://www.youtube.com/watch?v={video_id}",
-                    "views": views,
-                    "age_days": age_days,
-                }
-            print(f"YouTube search {query}: found {len(found)} eligible videos so far.")
+                        from datetime import datetime, timezone
+                        age = (datetime.now(timezone.utc) - datetime.fromisoformat(published.replace("Z", "+00:00"))).days
+                    except ValueError: pass
+                found[vid] = {"topic": title, "source": "YouTube Data API high-view video inspiration", "traffic": views, "video_url": "https://www.youtube.com/watch?v=" + vid, "views": views, "age_days": age}
+            print("YouTube API query %r: %d eligible videos." % (query, len(found)))
         except Exception as exc:
-            print(f"YouTube inspiration search unavailable for {query}: {exc}")
-    # Rank by recent momentum first, then total views. Keep only the best candidates.
-    return sorted(
-        found.values(),
-        key=lambda x: (
-            x.get("age_days") is not None and x["age_days"] <= 90,
-            x["views"],
-        ),
-        reverse=True,
-    )[:30]
-
+            print("Official YouTube API unavailable for %r: %s" % (query, exc))
+            break
+    return sorted(found.values(), key=lambda x: (x.get("age_days") is not None and x["age_days"] <= 90, x["views"]), reverse=True)[:30]
 def trends_candidates():
     urls = [
         "https://trends.google.com/trending/rss?geo=US",
@@ -258,6 +232,11 @@ def main():
             extract, source_url, canonical_title = wikipedia_summary(topic)
         except Exception as exc:
             print(f"Research lookup failed for {topic!r}: {exc}")
+            continue
+        intro = extract[:260].casefold()
+        person_bio = re.search(r"\b(actor|actress|singer|rapper|model|politician|athlete|footballer|basketball player|television personality|socialite)\b", intro)
+        if person_bio and kind == "trending":
+            print(f"Skipping person/celebrity trend without broad educational angle: {topic}")
             continue
         if extract:
             selected = {
