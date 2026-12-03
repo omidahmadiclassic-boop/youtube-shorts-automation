@@ -38,18 +38,14 @@ EVERGREEN = [
     "How dolphins use sound to understand the world",
 ]
 
-ALLOW = re.compile(
-    r"\b(space|planet|earth|moon|mars|nasa|astronomy|science|animal|wildlife|"
-    r"ocean|deep sea|nature|invention|technology|robot|"
-    r"artificial intelligence|\bai\b|discovery|physics|biology|human body|"
-    r"brain|dinosaur|fossil|volcano|earthquake|aurora|solar|star|galaxy|"
-    r"cat|octopus|bee|shark|tree|butterfly|penguin|dolphin|flamingo|black hole)\b",
-    re.I,
-)
+# Keep only a narrow safety filter. Trending entertainment, sports,
+# technology, public figures, current events, and other general-interest
+# subjects are intentionally allowed; factual verification happens below.
 BLOCK = re.compile(
-    r"\b(election|politic|president|war|weapon|murder|death|shooting|"
-    r"crime|celebrity|scandal|adult|gambling|stock|crypto|betting|"
-    r"sports league|match result|weather|forecast|temperature|climate|storm|hurricane|tornado|flood|drought|snow warning|heatwave|breaking news|news update|denver)\b",
+    r"\b(murder|graphic violence|mass shooting|weapon tutorial|"
+    r"terrorist attack|suicide method|self[- ]harm method|"
+    r"explicit sexual content|pornography|gambling scheme|"
+    r"illegal drug use tutorial)\b",
     re.I,
 )
 
@@ -143,7 +139,7 @@ def trends_candidates():
             items = []
             for item in root.findall(".//item"):
                 title = (item.findtext("title") or "").strip()
-                if not title or BLOCK.search(title) or not ALLOW.search(title):
+                if not title or BLOCK.search(title):
                     continue
                 items.append({
                     "topic": title,
@@ -205,7 +201,7 @@ def main():
     for item, kind in ordered:
         topic = item["topic"]
         if BLOCK.search(topic):
-            print(f"Skipping off-niche topic: {topic}")
+            print(f"Skipping unsafe topic: {topic}")
             continue
         try:
             extract, source_url, canonical_title = wikipedia_summary(topic)
