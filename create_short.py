@@ -345,10 +345,11 @@ def main():
         )
     (OUT_DIR / "video-credits.txt").write_text("\n".join(credit_lines), encoding="utf-8")
     (OUT_DIR / "youtube-description.txt").write_text(
-        f"{TITLE}\n\nOriginal Curious World narration and edit. "
-        "Stock footage sourced from Pixabay under its Content License.\n"
-        "Footage credits and source links are included in video-credits.txt.\n\n"
-        "More science mysteries: subscribe to Curious World!\n",
+        f"{TITLE}\n\nOriginal Curious World narration, research and edit. "
+        "This Short may be inspired by a popular public YouTube topic; no source video footage, audio or transcript is reused. "
+        "Visuals are separately sourced from Pixabay under its Content License.\n"
+        "Research and footage credits are included in the workflow artifacts.\n\n"
+        "Subscribe to Curious World for more.\n",
         encoding="utf-8"
     )
     print(f"Created {OUT_DIR / 'curious-world-short.mp4'}")
