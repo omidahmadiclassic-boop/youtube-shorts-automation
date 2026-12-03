@@ -358,8 +358,8 @@ def main():
         "This Short may be inspired by a popular public YouTube topic; no source video footage, audio or transcript is reused. "
         "Visuals are separately sourced from Pixabay under its Content License.\n"
         "Research and footage credits are included in the workflow artifacts.\n"
-        + (f"Idea inspiration: {inspiration_url} (about {inspiration_views:,} views when researched).\\n" if inspiration_url else "")
-        + "\\nSubscribe to Curious World for more.\\n",
+        + (f"Idea inspiration: {inspiration_url} (about {inspiration_views:,} views when researched).\n" if inspiration_url else "")
+        + "\nSubscribe to Curious World for more.\n",
         encoding="utf-8"
     )
     print(f"Created {OUT_DIR / 'curious-world-short.mp4'}")
