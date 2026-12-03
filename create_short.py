@@ -338,6 +338,15 @@ def main():
         "Pixabay: https://pixabay.com/service/license-summary/",
         "",
     ]
+    inspiration_url = TOPIC.get("inspiration_video_url", "")
+    inspiration_views = int(TOPIC.get("inspiration_video_views") or 0)
+    if inspiration_url:
+        credit_lines.extend([
+            f"Idea inspiration only: {inspiration_url}",
+            f"Public view count observed during research: {inspiration_views:,}",
+            "No footage, audio or transcript from the inspiration video is reused.",
+            "",
+        ])
     for item in credits:
         credit_lines.append(
             f"Scene query: {item['query']} | Creator: {item['creator']} | "
@@ -348,8 +357,9 @@ def main():
         f"{TITLE}\n\nOriginal Curious World narration, research and edit. "
         "This Short may be inspired by a popular public YouTube topic; no source video footage, audio or transcript is reused. "
         "Visuals are separately sourced from Pixabay under its Content License.\n"
-        "Research and footage credits are included in the workflow artifacts.\n\n"
-        "Subscribe to Curious World for more.\n",
+        "Research and footage credits are included in the workflow artifacts.\n"
+        + (f"Idea inspiration: {inspiration_url} (about {inspiration_views:,} views when researched).\\n" if inspiration_url else "")
+        + "\\nSubscribe to Curious World for more.\\n",
         encoding="utf-8"
     )
     print(f"Created {OUT_DIR / 'curious-world-short.mp4'}")
