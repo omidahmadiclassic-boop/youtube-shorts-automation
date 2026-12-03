@@ -2,8 +2,9 @@ name: Curious World Daily Shorts
 
 on:
   schedule:
-    # Daily at 13:23 UTC; avoid the busy top-of-hour schedule window.
-    - cron: "23 13 * * *"
+    # Daily at 22:00 UTC (about 5 PM US Eastern in winter / 6 PM in summer).
+    # Evening is a practical test window for an English-language Shorts audience.
+    - cron: "0 22 * * *"
   workflow_dispatch:
 
 permissions:
