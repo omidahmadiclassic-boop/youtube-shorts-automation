@@ -10,7 +10,7 @@ import xml.etree.ElementTree as ET
 HISTORY_FILE = Path("topic_history.json")
 OUTPUT_FILE = Path("topic.json")
 HEADERS = {
-    "User-Agent": "CuriousWorldTopicResearch/2.0 (educational YouTube Shorts project; contact: repository owner)"
+    "User-Agent": "CuriousWorldShorts/3.0 (original educational video research; https://github.com/omidahmadiclassic-boop/youtube-shorts-automation)"
 }
 SESSION = requests.Session()
 SESSION.headers.update(HEADERS)
@@ -37,27 +37,32 @@ EVERGREEN = [
     "Why people around the world celebrate unusual traditions",
     "How movies create realistic visual effects",
 ]
-
-# Keep only a narrow safety filter. Trending entertainment, sports,
-# technology, public figures, current events, and other general-interest
-# subjects are intentionally allowed; factual verification happens below.
 BLOCK = re.compile(
-    r"\b(murder|graphic violence|mass shooting|weapon tutorial|"
-    r"terrorist attack|suicide method|self[- ]harm method|"
-    r"explicit sexual content|pornography|gambling scheme|"
-    r"illegal drug use tutorial)\b",
-    re.I,
+    r"\b(mass shooting|weapon tutorial|terrorist attack|suicide method|"
+    r"self[- ]harm method|explicit sexual content|pornography|"
+    r"gambling scheme|illegal drug use tutorial|graphic violence)\b", re.I
 )
+STOP = {
+    "about", "after", "also", "because", "being", "between", "could", "during",
+    "first", "from", "have", "into", "more", "most", "often", "other", "over",
+    "some", "such", "than", "that", "their", "there", "these", "they", "this",
+    "those", "through", "under", "using", "very", "were", "when", "where",
+    "which", "while", "with", "would", "your", "the", "and", "for", "are",
+    "was", "its", "has", "had", "not", "but", "can", "may", "one", "two",
+    "how", "why", "what", "who", "you", "your", "video", "videos", "viral",
+    "trending", "shorts", "youtube"
+}
+
+def words(value):
+    return [w for w in re.findall(r"[a-z0-9][a-z0-9'-]{2,}", value.casefold()) if w not in STOP]
 
 def request_json(url, params=None, attempts=3):
     last_error = None
     for attempt in range(attempts):
         try:
-            response = SESSION.get(url, params=params, timeout=20)
+            response = SESSION.get(url, params=params, timeout=25)
             if response.status_code == 429 or response.status_code >= 500:
-                wait = min(2 ** attempt, 8)
-                print(f"Temporary HTTP {response.status_code}; retrying in {wait}s.")
-                time.sleep(wait)
+                time.sleep(min(2 ** attempt, 8))
                 continue
             response.raise_for_status()
             return response.json()
@@ -76,61 +81,70 @@ def history():
     except (OSError, json.JSONDecodeError):
         return {"used": []}
 
-def wikipedia_summary(topic):
-    # Search first and use Wikipedia's canonical page title. This is much more
-    # reliable than sending a full question-style topic to the summary endpoint.
-    search_data = request_json(
-        "https://en.wikipedia.org/w/api.php",
-        params={
-            "action": "query",
-            "list": "search",
-            "srsearch": topic,
-            "format": "json",
-            "srlimit": 5,
-        },
-    )
-    results = search_data.get("query", {}).get("search", [])
-    topic_words = {
-        word for word in re.findall(r"[a-z]{3,}", topic.casefold())
-        if word not in {"why", "how", "what", "the", "some", "are", "has", "have", "does", "with", "from", "into", "your"}
+def youtube_high_view_candidates():
+    """Find public YouTube videos with >=1M views; use titles only as inspiration."""
+    try:
+        import yt_dlp
+    except ImportError:
+        print("yt-dlp is not installed; skipping YouTube inspiration search.")
+        return []
+    queries = [
+        "ytsearch20:viral videos 2026",
+        "ytsearch20:most viewed interesting videos",
+        "ytsearch20:amazing facts history technology",
+    ]
+    found = {}
+    options = {
+        "quiet": True, "no_warnings": True, "skip_download": True,
+        "extract_flat": False, "ignoreerrors": True, "socket_timeout": 20,
+        "playlistend": 20, "retries": 1, "extractor_retries": 1,
     }
-    ranked_results = []
-    for result in results:
-        page_title = result.get("title", "").strip()
-        if page_title:
-            title_words = set(re.findall(r"[a-z]{3,}", page_title.casefold()))
-            ranked_results.append((len(topic_words & title_words), result))
-    ranked_results.sort(key=lambda item: item[0], reverse=True)
-    for title_match_count, result in ranked_results:
-        page_title = result.get("title", "").strip()
+    for query in queries:
         try:
-            data = request_json(
-                "https://en.wikipedia.org/api/rest_v1/page/summary/" + quote(page_title.replace(" ", "_"))
-            )
-            extract = re.sub(r"\s+", " ", data.get("extract", "")).strip()
-            extract_words = set(re.findall(r"[a-z]{3,}", extract.casefold()))
-            if (
-                len(extract) >= 180
-                and data.get("type") != "disambiguation"
-                and (title_match_count > 0 or bool(topic_words & extract_words))
-            ):
-                page_url = (
-                    data.get("content_urls", {}).get("desktop", {}).get("page")
-                    or "https://en.wikipedia.org/wiki/" + quote(page_title.replace(" ", "_"))
-                )
-                return extract, page_url, page_title
+            with yt_dlp.YoutubeDL(options) as ydl:
+                result = ydl.extract_info(query, download=False)
+            for entry in (result or {}).get("entries", []) or []:
+                if not entry:
+                    continue
+                title = (entry.get("title") or "").strip()
+                views = int(entry.get("view_count") or 0)
+                video_id = entry.get("id")
+                if not title or not video_id or views < 1_000_000 or BLOCK.search(title):
+                    continue
+                upload_date = entry.get("upload_date") or ""
+                # Prefer recent high-view videos; keep older evergreen hits as backup.
+                age_days = None
+                if re.fullmatch(r"\d{8}", upload_date):
+                    try:
+                        age_days = (time.time() - time.mktime(time.strptime(upload_date, "%Y%m%d"))) / 86400
+                    except ValueError:
+                        pass
+                found[video_id] = {
+                    "topic": title,
+                    "source": "YouTube high-view video inspiration",
+                    "traffic": views,
+                    "video_url": entry.get("webpage_url") or f"https://www.youtube.com/watch?v={video_id}",
+                    "views": views,
+                    "age_days": age_days,
+                }
+            print(f"YouTube search {query}: found {len(found)} eligible videos so far.")
         except Exception as exc:
-            print(f"Skipping Wikipedia result {page_title!r}: {exc}")
-    return "", "", ""
+            print(f"YouTube inspiration search unavailable for {query}: {exc}")
+    # Rank by recent momentum first, then total views. Keep only the best candidates.
+    return sorted(
+        found.values(),
+        key=lambda x: (
+            x.get("age_days") is not None and x["age_days"] <= 90,
+            x["views"],
+        ),
+        reverse=True,
+    )[:30]
 
 def trends_candidates():
-    # Google has changed its RSS endpoints before. Try both public RSS variants;
-    # failure is non-fatal because the evergreen rotation is always available.
     urls = [
         "https://trends.google.com/trending/rss?geo=US",
         "https://trends.google.com/trends/trendingsearches/daily/rss?geo=US",
     ]
-    last_error = None
     for url in urls:
         try:
             response = SESSION.get(url, timeout=20)
@@ -139,70 +153,107 @@ def trends_candidates():
             items = []
             for item in root.findall(".//item"):
                 title = (item.findtext("title") or "").strip()
-                if not title or BLOCK.search(title):
-                    continue
-                items.append({
-                    "topic": title,
-                    "source": "Google Trends US",
-                    "traffic": item.findtext("{https://trends.google.com/trending/rss}approx_traffic") or "",
-                })
+                if title and not BLOCK.search(title):
+                    items.append({"topic": title, "source": "Google Trends US", "traffic": ""})
             if items:
                 return items
         except Exception as exc:
-            last_error = exc
             print(f"Google Trends RSS unavailable ({url}): {exc}")
-    if last_error:
-        print("Continuing with evergreen topics; Google Trends is optional.")
+    print("Google Trends unavailable; using YouTube and evergreen discovery.")
     return []
 
+def wikipedia_summary(topic):
+    search_data = request_json(
+        "https://en.wikipedia.org/w/api.php",
+        params={
+            "action": "query", "list": "search", "srsearch": topic,
+            "format": "json", "srlimit": 8, "utf8": 1,
+        },
+    )
+    results = search_data.get("query", {}).get("search", [])
+    topic_words = set(words(topic))
+    ranked = []
+    for result in results:
+        title = (result.get("title") or "").strip()
+        if not title:
+            continue
+        title_words = set(words(title))
+        score = len(topic_words & title_words)
+        ranked.append((score, result))
+    ranked.sort(key=lambda x: (x[0], x[1].get("size", 0)), reverse=True)
+
+    for score, result in ranked:
+        page_title = result["title"]
+        try:
+            data = request_json(
+                "https://en.wikipedia.org/api/rest_v1/page/summary/" +
+                quote(page_title.replace(" ", "_"))
+            )
+            extract = re.sub(r"\s+", " ", data.get("extract", "")).strip()
+            if len(extract) < 160 or data.get("type") == "disambiguation":
+                continue
+            extract_words = set(words(extract))
+            # Require at least one meaningful topic match, but do not reject broad
+            # topic ideas merely because the full phrase is not a page title.
+            if score == 0 and not (topic_words & extract_words):
+                continue
+            page_url = (
+                data.get("content_urls", {}).get("desktop", {}).get("page")
+                or "https://en.wikipedia.org/wiki/" + quote(page_title.replace(" ", "_"))
+            )
+            return extract, page_url, page_title
+        except Exception as exc:
+            print(f"Wikipedia summary unavailable for {page_title!r}: {exc}")
+    return "", "", ""
+
 def make_narration(topic, extract):
-    # A concise script paced for a 30–40 second Short.
     sentences = re.split(r"(?<=[.!?])\s+", extract)
-    facts = " ".join(sentences[:3]).strip()
-    if len(facts) > 360:
-        facts = facts[:360].rsplit(" ", 1)[0].rstrip(" ,;:") + "."
+    facts = " ".join(sentences[:4]).strip()
+    if len(facts) > 480:
+        facts = facts[:480].rsplit(" ", 1)[0].rstrip(" ,;:") + "."
+    # This is a new short-form script based on factual research, not a transcript
+    # or a reuse of the source creator's footage/audio/script.
     return (
-        f"Here is something surprising about {topic}. "
+        f"Millions have watched videos about {topic}. But here's the detail worth knowing. "
         f"{facts} "
-        "And that is only part of the story. "
-        "Follow Curious World for more quick discoveries."
+        "So the next time you see this, you'll know what's really going on. "
+        "Follow Curious World for more."
     )
 
 def main():
     used = {str(x).casefold() for x in history().get("used", [])}
     candidates = []
-
+    candidates.extend((item, "youtube_inspired") for item in youtube_high_view_candidates())
     try:
-        candidates = trends_candidates()
-        print(f"Google Trends supplied {len(candidates)} relevant candidates.")
+        trends = trends_candidates()
+        candidates.extend((item, "trending") for item in trends)
+        print(f"Google Trends supplied {len(trends)} candidates.")
     except Exception as exc:
         print(f"Trend discovery skipped safely: {exc}")
 
-    # Do not depend on YouTube's undocumented/public search feed: it may return
-    # HTTP 400. Google Trends is a bonus signal, not a hard requirement.
-    ordered = [
-        (item, "trending") for item in candidates
-        if item["topic"].casefold() not in used
-    ]
-    ordered.extend(
-        (
-            {
-                "topic": topic,
-                "source": "Curious World evergreen research list",
-                "traffic": "",
-            },
-            "evergreen",
-        )
+    # Rotate through evergreen research topics even when all live feeds fail.
+    candidates.extend(
+        ({
+            "topic": topic,
+            "source": "Curious World evergreen research list",
+            "traffic": "",
+        }, "evergreen")
         for topic in EVERGREEN
-        if topic.casefold() not in used
     )
+
+    seen = set()
+    ordered = []
+    for item, kind in candidates:
+        topic = item["topic"].strip()
+        key = topic.casefold()
+        if not topic or key in used or key in seen or BLOCK.search(topic):
+            continue
+        seen.add(key)
+        ordered.append((item, kind))
 
     selected = None
     for item, kind in ordered:
         topic = item["topic"]
-        if BLOCK.search(topic):
-            print(f"Skipping unsafe topic: {topic}")
-            continue
         try:
             extract, source_url, canonical_title = wikipedia_summary(topic)
         except Exception as exc:
@@ -210,58 +261,38 @@ def main():
             continue
         if extract:
             selected = {
-                **item,
-                "topic": topic,
-                "research_title": canonical_title,
-                "extract": extract,
-                "source_url": source_url,
-                "kind": kind,
+                **item, "topic": topic, "research_title": canonical_title,
+                "extract": extract, "source_url": source_url, "kind": kind,
             }
             break
+        print(f"No sufficiently relevant research article found for: {topic}")
 
     if selected is None:
         raise SystemExit(
-            "No topic could be verified from Wikipedia after retries. "
-            "No video was generated; try again later."
+            "No topic passed factual research checks. YouTube/Trends are optional; "
+            "check Wikipedia connectivity and try again. No unverified video was generated."
         )
 
     topic = selected["topic"]
-    title = topic if len(topic) < 65 else topic[:62].rsplit(" ", 1)[0] + "..."
+    # A YouTube title is an inspiration seed, not text to copy verbatim as the new title.
+    title = topic if len(topic) < 58 else topic[:55].rsplit(" ", 1)[0] + "..."
     sentences = re.split(r"(?<=[.!?])\s+", selected["extract"])
-    # Build a separate visual search phrase from each factual sentence.
-    # Topic keywords anchor every query; sentence keywords distinguish each scene.
-    stop_words = {
-        "about", "after", "also", "because", "being", "between", "could",
-        "during", "first", "from", "have", "into", "more", "most", "often",
-        "other", "over", "some", "such", "than", "that", "their", "there",
-        "these", "they", "this", "those", "through", "under", "using", "very",
-        "were", "when", "where", "which", "while", "with", "would", "your",
-        "the", "and", "for", "are", "was", "were", "its", "has", "had",
-        "not", "but", "can", "may", "one", "two", "how", "why"
-    }
-    def visual_terms(text, limit=5):
-        words = re.findall(r"[A-Za-z][A-Za-z-]{2,}", text.lower())
+    def visual_terms(value, limit=5):
         result = []
-        for word in words:
-            if word not in stop_words and word not in result:
+        for word in words(value):
+            if word not in result:
                 result.append(word)
             if len(result) >= limit:
                 break
         return result
 
-    topic_terms = visual_terms(topic, 3)
-    scene_captions = [
-        title.upper(),
-        "THE SCIENCE BEHIND IT",
-        "WHAT WILL WE DISCOVER NEXT?",
-    ]
+    topic_terms = visual_terms(selected["research_title"] + " " + topic, 4)
+    scene_captions = [title.upper(), "THE DETAIL MOST PEOPLE MISS", "HERE'S WHY IT MATTERS"]
     scenes = []
     for index in range(3):
         sentence = sentences[min(index, len(sentences) - 1)] if sentences else topic
         detail_terms = visual_terms(sentence, 4)
-        # Keep each query short and concrete for Pixabay's tag-based search.
-        terms = list(dict.fromkeys(topic_terms + detail_terms))
-        query = " ".join(terms[:7]) or topic
+        query = " ".join(list(dict.fromkeys(topic_terms + detail_terms))[:7]) or selected["research_title"]
         scenes.append({
             "query": query,
             "caption": scene_captions[index],
@@ -275,18 +306,21 @@ def main():
         "research_source": selected["source"],
         "research_title": selected["research_title"],
         "reference_url": selected["source_url"],
+        "inspiration_video_url": selected.get("video_url", ""),
+        "inspiration_video_views": selected.get("views", 0),
         "narration": make_narration(topic, selected["extract"]),
         "scenes": scenes,
         "selected_at_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
     }
     OUTPUT_FILE.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
-
     record = history()
     record.setdefault("used", []).append(topic)
     record["used"] = record["used"][-180:]
     HISTORY_FILE.write_text(json.dumps(record, ensure_ascii=False, indent=2), encoding="utf-8")
     print(f"Selected {selected['kind']} topic: {topic}")
-    print(f"Verified Wikipedia reference: {selected['source_url']}")
+    if selected.get("views"):
+        print(f"Inspiration video views: {selected['views']:,} | {selected.get('video_url')}")
+    print(f"Verified factual research: {selected['source_url']}")
 
 if __name__ == "__main__":
     main()
