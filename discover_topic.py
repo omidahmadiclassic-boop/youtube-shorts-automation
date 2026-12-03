@@ -274,8 +274,10 @@ def main():
         )
 
     topic = selected["topic"]
-    # A YouTube title is an inspiration seed, not text to copy verbatim as the new title.
-    title = topic if len(topic) < 58 else topic[:55].rsplit(" ", 1)[0] + "..."
+    # Build a fresh title from the verified subject, not the source video's title.
+    subject_title = selected["research_title"]
+    proposed_title = f"The truth about {subject_title}"
+    title = proposed_title if len(proposed_title) <= 58 else subject_title[:58].rstrip()
     sentences = re.split(r"(?<=[.!?])\s+", selected["extract"])
     def visual_terms(value, limit=5):
         result = []
