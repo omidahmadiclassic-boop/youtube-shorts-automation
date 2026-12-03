@@ -70,6 +70,12 @@ def get_pixabay_video(query, index, scene_seconds, used_ids):
     for term in normalized_core:
         if term.casefold() not in {x.casefold() for x in variants}:
             variants.append(term)
+    # Broaden searches with the verified article subject, not only scene wording.
+    article_terms = re.findall(r"[A-Za-z][A-Za-z-]{2,}", (TOPIC.get("research_title", "") + " " + TOPIC.get("topic", "")).lower())
+    for term in article_terms:
+        term = singular.get(term, term)
+        if term not in stop_words and term.casefold() not in {x.casefold() for x in variants}:
+            variants.append(term)
 
     blocked_tags = {
         "news", "breaking", "report", "reporter", "television", "tv",
